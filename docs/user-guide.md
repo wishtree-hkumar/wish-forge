@@ -1,6 +1,6 @@
 # wish-forge user guide
 
-This guide walks through using `wishforge` in a real project, from install to everyday use. For every option, item and file location, see the [README](../README.md). For how wish-forge works inside, see [architecture.md](architecture.md).
+This guide walks through using `wishforge` in a real project, from install to everyday use, and ends with how to enhance and contribute to it (section 12). For every option, item and file location, see the [README](../README.md). For how wish-forge works inside, see [architecture.md](architecture.md).
 
 ## 1. What you get
 
@@ -228,3 +228,91 @@ Exit codes: `0` means success, `1` means an error or a failed doctor check, and 
 - **Cursor:** there are no user-level rules (`--global`), and memory cannot be re-injected after compaction; you are told which files to point the agent at instead.
 
 [`docs/verification.md`](verification.md) lists the manual checks to run in each harness.
+
+## 12. Enhancing wish-forge and contributing
+
+Anyone can add an agent, a rules pack, a gate or a whole harness. Most improvements are a single Markdown file in `catalog/`; no TypeScript is needed.
+
+### 12.1 Set up a working copy
+
+```bash
+git clone git@github.com:wishtree-hkumar/wish-forge.git
+cd wish-forge
+npm install          # installs dev tools and builds dist/bin.js
+npm link             # your `wishforge` now runs this checkout
+npm test             # make sure you start from green
+```
+
+Create a branch for your change: `git checkout -b add-rust-rules`.
+
+To try your change in a real project, rebuild, then install from the scratch project:
+
+```bash
+npm run build                            # in wish-forge
+cd ~/scratch/demo && wishforge add <your-item> --target claude --dry-run
+```
+
+### 12.2 What you can add
+
+| To add           | Create                                                         | Notes                                                                                                                                                         |
+| ---------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A specialist     | `catalog/agents/<name>.md`                                     | Leave out `stage`. Set `access: read-only` or `write`. Add `joins: review` if the flows should run it at REVIEW, and name it in both flow skills.            |
+| A flow agent     | `catalog/agents/<name>.md` with a `stage`                      | Stages are fixed in `src/catalog.ts` (`STAGES`). Wire it into the flow skill that runs that stage.                                                           |
+| A command / flow | `catalog/skills/<name>/SKILL.md` (plus any supporting files)   | List the agents it needs under `requires`. Set `user-invocable-only: true` if only a person should start it.                                                 |
+| A rules pack     | `catalog/rules/<name>.md`                                      | Optional `paths` list of globs, one per entry, no commas or backticks. Keep it under 6,000 bytes. Defer to the project's own conventions.                     |
+| A quality gate   | `catalog/hooks/<name>/HOOK.md` and `gate.mjs`                  | `gate.mjs` exports `check(event, ctx)` and imports only `node:` built-ins. Return `{ block }`, `{ note }`, or nothing. Never throw on bad input: gates fail open. |
+| A harness        | `src/adapters/<name>.ts`, registered in `src/adapters/index.ts` | Implement the `Adapter` type in `src/types.ts`. For hooks, extend `normalize` and `respond` in `catalog/runtime/hooks/runtime.mjs`.                           |
+
+Agent and skill bodies may use `{{agents-dir}}`, `{{global-agents-dir}}` and `{{rules-location}}`; each harness fills in its own folders. Copy an existing item of the same kind as your starting point. A minimal specialist looks like this:
+
+```markdown
+---
+name: rust-reviewer
+description: Reviews Rust changes for ownership, error handling and unsafe code, and gives an APPROVE or CHANGES_REQUESTED verdict.
+access: read-only
+model-tier: strong
+---
+
+## Role
+
+…
+
+## Procedure
+
+…
+
+## Output
+
+…
+```
+
+The frontmatter fields for each type are described in [architecture.md](architecture.md), section 3, and in the specs in `docs/superpowers/specs/`.
+
+### 12.3 Check your change
+
+```bash
+wishforge doctor      # validates the catalog: names, fields, placeholders, requires
+npm test              # builds, then runs every test
+npm run typecheck
+npm run lint
+npm run format        # prettier
+```
+
+- The content and doc tests compare the README with the catalog. If you add an item, they tell you which README table to update.
+- Add a test for new logic in `src/` or in a gate, beside the existing tests for that area (`tests/hook-*.test.ts` for gates, `tests/rule-*.test.ts` for rules, and so on).
+- For a new agent, flow or harness, run the relevant checks in [verification.md](verification.md) in the harness itself: the tests prove the files are well formed, not that the harness loads them.
+
+### 12.4 Send it in
+
+1. Commit with a short, plain subject in the imperative, matching the history: `Add a Rust rules pack`, not `feat: rust`.
+2. Push your branch and open a pull request against `main`. Say what the change does, why, and which harnesses you tried it in.
+3. Keep one change per pull request. A new item plus its README rows and tests is one change.
+
+### 12.5 Ground rules
+
+- wish-forge never calls a model. Keep it that way: it only writes files.
+- Never overwrite or delete a user's file without `--force`. Anything that edits a harness config must touch only wishforge's own entries.
+- Shipped hook code runs in other people's projects: no dependencies, no network, fail open.
+- Write agent and rule text for the model that will read it: direct, specific, and short. Every word costs context in every session (`wishforge tokens` shows how much).
+
+For how the pieces fit together, read [architecture.md](architecture.md) before changing `src/`.
