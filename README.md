@@ -6,6 +6,8 @@ Each item is written once and compiled into the native format of the harness you
 
 wish-forge does not call a model. Your harness runs the agents; it only installs their definitions and the small hook scripts.
 
+New here? Start with the [user guide](docs/user-guide.md). To change wish-forge itself, read the [architecture](docs/architecture.md).
+
 wish-forge has not yet been checked in the harnesses themselves: the automated tests prove the files it writes are well formed, not that each harness loads them as intended. `docs/verification.md` lists the checks to run in each harness.
 
 ## Install
@@ -353,7 +355,7 @@ wish-forge/
 ├── src/                # the wishforge command (TypeScript)
 │   └── adapters/       #   one per harness: claude, codex, opencode, cursor
 ├── tests/              # automated tests (vitest)
-├── docs/               # design specs, plans, verification checks, token usage
+├── docs/               # user guide, architecture, design specs, plans, verification checks, token usage
 ├── package.json
 └── README.md
 ```
